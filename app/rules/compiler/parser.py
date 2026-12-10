@@ -218,6 +218,9 @@ class _Parser:
         text = re.sub(r"\bor fewer\b", "orless", text)
         text = re.sub(r"\bmissing or null\b", "missingornull", text)
         text = re.sub(r"\bor older\b", "orolder", text)
+        # "..., counting this one, ..." belongs to the leaf, not a list separator
+        text = re.sub(r"\s*,\s*((?:counting|including) (?:this|the current) (?:one|event|transfer|payment)"
+                      r"|(?:with )?this one (?:included|counted|counting))\s*,?\s*", r" \1 ", text)
         # empty groups
         text = re.sub(r"all of an empty list of conditions (?:are|is) met,? which is always true", " emptyall ", text)
         text = re.sub(r"any (?:one )?of an empty list of conditions (?:is|are) met,? which is never true", " emptyany ", text)
@@ -404,13 +407,17 @@ def _leaf(text: str, ctx: _Ctx) -> dict:
 
 def _scalar(s: str, ctx: _Ctx, fact: str):
     s = s.strip(" ,.")
-    s = re.sub(r"^(?:the )?(?:value )?", "", s)
-    m = re.match(r"^the number (-?\d+)", s)
+    # a value whose type differs from the fact is named: "the number 1", "the string "7000""
+    m = re.match(r"^(?:the )?number (-?\d+)", s)
     if m:
         return True, int(m.group(1))
-    m = re.match(r"^the string qq(\d+)qq", s)
+    m = re.match(r"^(?:the )?string qq(\d+)qq", s)
     if m:
         return True, ctx.quotes[int(m.group(1))]
+    m = re.match(r"^(?:the )?(?:boolean )?(true|false)\b", s)
+    if m:
+        return True, m.group(1) == "true"
+    s = re.sub(r"^(?:the )?(?:value )?", "", s)
     m = re.match(r"^qq(\d+)qq", s)
     if m:
         return True, ctx.quotes[int(m.group(1))]

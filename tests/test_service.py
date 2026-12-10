@@ -236,3 +236,32 @@ def test_missing_and_type_rules():
     assert eval_leaf("x", "in", []) is False
     assert eval_leaf("x", "not_in", []) is True
     assert eval_leaf(True, "gt", 0) is False
+
+
+# ------------------------------------------------------------------ parser wordings
+PARSER_CASES = [
+    ("If the customer is elderly and the amount is at least 20000 Taka, hold it as a social engineering scam and keep checking the rest.",
+     {"all": [{"fact": "event.customer.segment", "op": "eq", "value": "ELDERLY"},
+              {"fact": "event.amount", "op": "gte", "value": 20000}]}),
+    ("If the card payment is made online and the merchant's country is none of these: \"BD\", hold it as card testing and keep checking the rest.",
+     {"all": [{"fact": "event.entry_mode", "op": "eq", "value": "ONLINE"},
+              {"fact": "event.merchant.country", "op": "not_in", "value": ["BD"]}]}),
+    ("If either both the amount is more than 50000 Taka and the transfer is sent by RTGS or the payee is new, hold it as mule activity and keep checking the rest.",
+     {"any": [{"all": [{"fact": "event.amount", "op": "gt", "value": 50000},
+                       {"fact": "event.rail", "op": "eq", "value": "RTGS"}]},
+              {"fact": "counterparty.is_new", "op": "eq", "value": True}]}),
+    ("If the number of different accounts that sent transfers to the same payee account in the 15 minutes before this one, counting this one, is 3 or more, decline it as mule activity and don't check any further rules.",
+     {"fact": "f.senders_15m", "op": "gte", "value": 3}),
+    ("If the whether the payee is new equals the number 1, decline it as mule activity and keep checking the rest.",
+     {"fact": "counterparty.is_new", "op": "eq", "value": 1}),
+    ("If the amount as a whole percent of the customer's average monthly outgoing amount is 300 or more, hold it as a social engineering scam and keep checking the rest.",
+     {"fact": "txn.amount_pct_of_monthly_avg", "op": "gte", "value": 300}),
+    ("If the customer's risk score is more than 80, decline it as an account takeover and don't check any further rules.",
+     {"fact": "__undefined__", "op": "gt", "value": 80}),
+]
+
+
+@pytest.mark.parametrize("text,expected", PARSER_CASES)
+def test_parser_wordings(text, expected):
+    from app.rules.compiler.parser import parse_rule_text
+    assert parse_rule_text(text)["when"] == expected

@@ -37,6 +37,10 @@ def link_fact(t: str) -> tuple[str, bool]:
     n = _win(t)
     same_card = "card" in t and ("same card" in t or "this card" in t or "the card" in t)
 
+    # amount as a percent of the monthly average: must win over "outgoing"
+    if "percent" in t or "per cent" in t:
+        return "txn.amount_pct_of_monthly_avg", False
+
     # ---- minutes since ...  (no window; "N minutes ago")
     if "minutes ago" in t or "minutes since" in t or "minutes have passed" in t or "minutes had passed" in t:
         if "beneficiar" in t:
@@ -59,7 +63,9 @@ def link_fact(t: str) -> tuple[str, bool]:
     if "first paid" in t and "days" in t:
         return "counterparty.first_seen_days", False
     if ("never paid" in t or "not paid before" in t or "new payee" in t
-            or "paid before" in t and "never" in t):
+            or "paid before" in t and "never" in t
+            or re.search(r"\bpayee (?:is|was) (?:a )?new\b", t)
+            or re.search(r"\bwhether (?:the )?payee is new\b", t)):
         return "counterparty.is_new", True
     if "confirmed" in t and ("fraud" in t):
         return "counterparty.confirmed_fraud", True
@@ -96,7 +102,7 @@ def link_fact(t: str) -> tuple[str, bool]:
     # ---- MFS cash-outs
     if "agent" in t and ("different" in t or "distinct" in t):
         return ("f.agents_90m" if n == 90 else UNDEFINED), False
-    if "cash-out" in t or "cash out" in t or "cashout" in t:
+    if ("cash-out" in t or "cash out" in t or "cashout" in t) and n is not None:
         if re.search(OUT4, t) and "outgoing" in t:
             pass  # four kinds named -> outgoing payments below
         elif "largest" in t or "biggest" in t or "maximum" in t or "highest" in t:
@@ -111,7 +117,9 @@ def link_fact(t: str) -> tuple[str, bool]:
             return UNDEFINED, False
 
     # ---- card payments of the same card
-    if "card payment" in t and not re.search(r"transfers?,? mfs", t):
+    # card features always name a window; without one the leaf is about the
+    # current card payment itself (entry mode, merchant, ...)
+    if "card payment" in t and n is not None and not re.search(r"transfers?,? mfs", t):
         if "largest" in t or "biggest" in t or "maximum" in t or "highest" in t:
             if n == 120:
                 return "f.card_max_120m", False
@@ -125,7 +133,7 @@ def link_fact(t: str) -> tuple[str, bool]:
     _ = same_card
 
     # ---- bill payments only
-    if "bill payment" in t and not re.search(r"transfers?,? mfs", t):
+    if "bill payment" in t and n is not None and not re.search(r"transfers?,? mfs", t):
         return ("f.bills_20m" if n == 20 else UNDEFINED), False
 
     # ---- devices: big transfers/cash-outs from same device
@@ -182,6 +190,9 @@ def link_fact(t: str) -> tuple[str, bool]:
 
 def _event_field(t: str) -> tuple[str, bool]:
     if "segment" in t:
+        return "event.customer.segment", False
+    # "the customer is elderly", "student customers": a published segment in plain words
+    if "customer" in t and re.search(r"\b(?:student|salaried|business|elderly|expat[ _-]family|general)\b", t):
         return "event.customer.segment", False
     if "age band" in t or "aged" in t or "age group" in t:
         return "event.customer.age_band", False
